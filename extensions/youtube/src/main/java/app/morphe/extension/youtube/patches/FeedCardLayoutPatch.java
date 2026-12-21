@@ -62,7 +62,6 @@ import app.morphe.extension.youtube.innertube.FeedCardLayoutOuterClass.VideoWith
 import app.morphe.extension.youtube.innertube.PlaylistEdit;
 import app.morphe.extension.youtube.patches.utils.ElementTemplate;
 import app.morphe.extension.youtube.patches.utils.FeedVideoCardsPatch;
-import app.morphe.extension.youtube.settings.Settings;
 
 /**
  * Shows the feed videos that YouTube sends as cards in an A/B test with the classic layout.
@@ -78,7 +77,8 @@ public class FeedCardLayoutPatch {
         CLASSIC
     }
 
-    private static final boolean CLASSIC_LAYOUT = Settings.FEED_CARD_LAYOUT.get() == FeedCardLayout.CLASSIC;
+    // Show the original feed cards for the comparison, without saving a preference.
+    private static final boolean CLASSIC_LAYOUT = false;
 
     /**
      * Template names without the end of the extension, as YouTube sends the same templates with the extension ".eml",

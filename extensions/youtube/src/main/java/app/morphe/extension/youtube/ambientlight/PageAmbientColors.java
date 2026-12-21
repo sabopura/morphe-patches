@@ -60,7 +60,6 @@ import app.morphe.extension.shared.Utils;
 import app.morphe.extension.shared.patches.ElementHostsPatch;
 import app.morphe.extension.shared.theme.ThemeUtils;
 import app.morphe.extension.shared.ui.TranslucentDrawable;
-import app.morphe.extension.youtube.settings.Settings;
 import app.morphe.extension.youtube.shared.NavigationBar;
 import app.morphe.extension.youtube.shared.PlayerType;
 
@@ -92,8 +91,8 @@ public final class PageAmbientColors {
         FEED_COLORED
     }
 
-    /** The setting needs an app restart, so it is read once. */
-    private static final boolean ENABLED = Settings.INTERFACE_AMBIENT_COLORS.get();
+    // Diagnostic build only. Leave the saved preference alone.
+    private static final boolean ENABLED = true;
 
     private static final String[] FEED_BROWSE_IDS = {
             "FEwhat_to_watch", "FEsubscriptions", "FEtrending", "FEexplore"
@@ -216,15 +215,20 @@ public final class PageAmbientColors {
     /** YouTube's own background behind a browse page, such as a channel's tinted background. */
     private static final int PANE_FRAGMENT_BACKGROUND_CONTAINER_ID = ResourceUtils.getIdentifier(
             ResourceType.ID, "pane_fragment_background_container");
+    /** The feed list whose white cards stand out from a light gray page background. */
+    static final int FEED_ID = ResourceUtils.getIdentifier(ResourceType.ID, "results");
+    /** The container of the subscriptions channel and filter bars. */
+    static final int MYSUBS_ELEMENT_CONTAINER_ID = ResourceUtils.getIdentifier(
+            ResourceType.ID, "mysubs_element_container");
     /** The container of the pages, which has the page color the server sends for a page as its background. */
-    private static final int PANE_FRAGMENT_CONTAINER_ID = ResourceUtils.getIdentifier(
+    static final int PANE_FRAGMENT_CONTAINER_ID = ResourceUtils.getIdentifier(
             ResourceType.ID, "pane_fragment_container");
     /** The header of a playlist, which collapses when its page is scrolled. */
     private static final int COLLAPSING_HEADER_CONTAINER_ID = ResourceUtils.getIdentifier(
             ResourceType.ID, "collapsing_header_container");
     private static WeakReference<View> inlinePlayerContainerRef = new WeakReference<>(null);
 
-    private static boolean hasId(View view, int id) {
+    static boolean hasId(View view, int id) {
         return id != 0 && view.getId() == id;
     }
 
@@ -730,7 +734,7 @@ public final class PageAmbientColors {
     }
 
     @Nullable
-    private static View parentOf(View view) {
+    static View parentOf(View view) {
         return view.getParent() instanceof View parent ? parent : null;
     }
 
@@ -795,12 +799,17 @@ public final class PageAmbientColors {
      */
     private static int seeThroughColor(View view, int color, int replacement) {
         if (replacement != 0 || Utils.isDarkModeEnabled()) return replacement;
+        boolean inFeed = false;
         for (View current = parentOf(view); current != null; current = parentOf(current)) {
+            if (hasId(current, MYSUBS_ELEMENT_CONTAINER_ID)) {
+                return 0;
+            }
             if (hasId(current, PANE_FRAGMENT_CONTAINER_ID)) {
-                return current.getBackground() instanceof ColorDrawable page
+                return inFeed && current.getBackground() instanceof ColorDrawable page
                         ? AmbientLightMath.raisedOnLightPage(color, page.getColor())
                         : 0;
             }
+            inFeed |= hasId(current, FEED_ID);
         }
         return 0;
     }
@@ -873,7 +882,7 @@ public final class PageAmbientColors {
                         }
                     }
                 }
-                return color;
+                return BarProbe.note(drawable, color, color, "keep");
             }
             PageLight light = shownLight();
             View root = light == null ? null : light.rootRef.get();
@@ -881,7 +890,7 @@ public final class PageAmbientColors {
                 // The color is often chosen before the drawable is mounted.
                 lithoSeeThrough.remove(drawable);
                 lithoPending.put(drawable, Boolean.TRUE);
-                return color;
+                return BarProbe.note(drawable, color, color, "wait");
             }
             lithoPending.remove(drawable);
             // Not the small backgrounds of buttons.
@@ -896,7 +905,7 @@ public final class PageAmbientColors {
                 // A fill of a page that is not shown, such as the channel bar of the Subscriptions
                 // feed under an opened channel, is chosen again when its page is shown again.
                 if (!inPage && width >= minWidth) lithoPending.put(drawable, Boolean.TRUE);
-                return color;
+                return BarProbe.note(drawable, color, color, "skip");
             }
             // A fill that covers a fill of another color, as the rows of a playlist over the background
             // revealed when a row is swiped to remove it, is filled with the color of the glow behind it.
@@ -910,11 +919,11 @@ public final class PageAmbientColors {
                     lithoSeeThrough.remove(drawable);
                     final int glow = light.glowColorAt(host, bounds);
                     lithoGlowFills.put(drawable, glow);
-                    return glow;
+                    return BarProbe.note(drawable, color, glow, "glow");
                 }
             }
             lithoSeeThrough.put(drawable, Boolean.TRUE);
-            return AmbientColorMath.seeThroughLithoColor(color, replacement);
+            return BarProbe.note(drawable, color, AmbientColorMath.seeThroughLithoColor(color, replacement), "fill");
         } catch (Exception ex) {
             Logger.printException(() -> "getLithoColor failure", ex);
             return color;
@@ -1060,7 +1069,7 @@ public final class PageAmbientColors {
                         }
                     }
                 }
-                return color;
+                return BarProbe.note(unit, color, color, "keep");
             }
             View view = ElementHostsPatch.getBackgroundView(unit);
             if (view == null || Looper.myLooper() != Looper.getMainLooper()) return color;
@@ -1079,7 +1088,7 @@ public final class PageAmbientColors {
                     handler.post(() -> ElementHostsPatch.invalidateWithLayers(view));
                 }
                 keepRenderNextColor(unit);
-                return color;
+                return BarProbe.note(unit, color, color, "skip");
             }
             // Not the small backgrounds of buttons.
             Rect bounds = ElementHostsPatch.getBounds(view, unit);
@@ -1101,10 +1110,10 @@ public final class PageAmbientColors {
                     keepRenderNextColor(unit);
                     final int glow = light.glowColorAt(view, bounds);
                     renderNextGlowFills.put(unit, glow);
-                    return glow;
+                    return BarProbe.note(unit, color, glow, "glow");
                 }
             }
-            return seeThroughRenderNextColor(view, unit, bounds, color, replacement);
+            return BarProbe.note(unit, color, seeThroughRenderNextColor(view, unit, bounds, color, replacement), "fill");
         } catch (Exception ex) {
             Logger.printException(() -> "getRenderNextColor failure", ex);
             return color;
@@ -1215,7 +1224,7 @@ public final class PageAmbientColors {
     }
 
     @Nullable
-    private static View hostOf(Drawable drawable) {
+    static View hostOf(Drawable drawable) {
         Drawable.Callback callback = drawable.getCallback();
         while (callback instanceof Drawable parent) {
             callback = parent.getCallback();
@@ -1295,7 +1304,7 @@ public final class PageAmbientColors {
         drawable.invalidateSelf();
     }
 
-    private static boolean isInside(View view, View ancestor) {
+    static boolean isInside(View view, View ancestor) {
         for (View parent = view; parent != null; parent = parentOf(parent)) {
             if (parent == ancestor) return true;
         }
@@ -1601,6 +1610,7 @@ public final class PageAmbientColors {
         private final int[] sampledPageColors = new int[2];
         private final int[] channelSampleRegions = new int[8];
 
+        private final BarProbe probe = new BarProbe();
         private final Runnable clearRunnable = this::clearPageBackgrounds;
         /** Token of the delayed first samples of the page. */
         private final Object firstSamplesToken = new Object();
@@ -1740,6 +1750,7 @@ public final class PageAmbientColors {
             ViewTreeObserver observer = root.getViewTreeObserver();
             if (!observer.isAlive()) return;
             listening = listen;
+            if (!listen) probe.hide(root);
             if (listen) {
                 observer.addOnGlobalLayoutListener(layoutListener);
                 observer.addOnScrollChangedListener(scrollListener);
@@ -1770,6 +1781,11 @@ public final class PageAmbientColors {
             try {
                 View root = rootRef.get();
                 if (root == null || !isLit() || !root.isShown()) return;
+                if (page == Page.FEED && isCurrent()) {
+                    probe.schedule(root, hasColors);
+                } else {
+                    probe.hide(root);
+                }
                 if (!isCurrent()) {
                     // The page left with back is still drawn while the next one slides in, and
                     // the app sets some of its backgrounds again, as the loading frame filled

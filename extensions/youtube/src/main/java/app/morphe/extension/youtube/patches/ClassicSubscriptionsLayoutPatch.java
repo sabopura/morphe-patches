@@ -72,8 +72,8 @@ public final class ClassicSubscriptionsLayoutPatch {
      */
     record PivotBarItemInfo(String id, String label) {}
 
-    private static final boolean DISABLE_TOOLBAR_NAVIGATION_TABS =
-            Settings.DISABLE_TOOLBAR_NAVIGATION_TABS.get();
+    // Keep the server tabs in the diagnostic build without saving a preference.
+    private static final boolean DISABLE_TOOLBAR_NAVIGATION_TABS = false;
 
     private static final boolean HIDE_FILTER_BAR_IN_FEED = Settings.HIDE_FILTER_BAR_IN_FEED.get();
 
